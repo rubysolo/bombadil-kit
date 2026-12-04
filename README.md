@@ -261,7 +261,7 @@ bundle declare `x` twice, and the spec won't load.
 | `spinnersClear({ selector, within, share, exclude, key })` | no path shows a stuck spinner: per path, spinner time added up across visits (a walker never stays long on a page; a stuck spinner shows on every visit) until the path shows without one. Stuck: over `within` (15s) with no mock request in flight, and at least `share` (0.1) of its spinner time. A slow request the walker keeps abandoning isn't stuck however long the sweep. The in-flight count comes from `withFaults` or `startMockRequest`; without it every spinner second is idle and `within` alone decides, so keep it large. Time a slow fault is in flight (`at` to `at + delayMs`) isn't idle; once a hang was injected on the page, its spinner time counts nowhere (so a reload into a healthy world starts clean). Spinners inside `exclude` (a selector: a modal meant to show 30s of progress) don't count. In flight means any mock request: while an unrelated long one runs (polling, a slow fault elsewhere) a stuck spinner counts as busy, and that time is missed. `key` picks the tally a page adds to (default `loc.pathname`; `loc => loc.pathname + loc.search` for pages that route on the query string) |
 | `noLeakedText(pattern?)` | no `undefined`, `NaN`, `[object Object]`, `Invalid Date`, `null` in the text |
 | `noSidewaysScroll(tolerance?)` | the page never scrolls horizontally |
-| `failedWritesShown({ quiet, errorSelector, within, leaveGrace, request })` | a write the fault injector failed shows a visible error on the page the user is on when it fails (the page that sent it, when the fault logs `href`), within 5s and before they leave (leaving before the error could reach the app drops it: with no state on its page captured at or after its `deliveredAt`, or without one within `leaveGrace`, default 1000ms, of when it was first seen); an alert on another page doesn't count, and one alert per write will do (a retry or Dismiss may clear it). Slow and hung writes don't count. One finding per endpoint and page: the id is `request(method, path, endpoints)`, by default the mock's matching endpoint template (`window.__mockEndpoints`, as API coverage names it: `POST /orders/:orderNumber/design_requests`), else the path with record segments as `:id` (`POST /orders/:id/design_requests`), not the status or the record |
+| `failedWritesShown({ quiet, errorSelector, within, leaveGrace, settle, request })` | a write the fault injector failed shows a visible error on the page the user is on when it fails (the page that sent it, when the fault logs `href`), within 5s and before they leave (leaving before the app could show the error drops it: with no state on its page captured at or after its `deliveredAt` plus `settle`, default 500ms, the time the app gets to render it; or without `deliveredAt`, within `leaveGrace`, default 1000ms, of when it was first seen); an alert on another page doesn't count, and one alert per write will do (a retry or Dismiss may clear it). Slow and hung writes don't count. One finding per endpoint and page: the id is `request(method, path, endpoints)`, by default the mock's matching endpoint template (`window.__mockEndpoints`, as API coverage names it: `POST /orders/:orderNumber/design_requests`), else the path with record segments as `:id` (`POST /orders/:id/design_requests`), not the status or the record |
 | `consoleQuietUnlessFaulted(grace?, hangGrace?)` | no console error, except within 5s of an injected error (of its `deliveredAt`, if set), 5s after a slow response answers, or `hangGrace` (default `grace`) after a hang started; also takes `{ grace, hangGrace }` |
 | `consoleQuietUnlessFaulted({ injected })` | no console error, except one whose text matches `injected` (the marker the mock layer puts in what it injects), whenever it lands; with the built-in injector, `new RegExp(INJECTED_MARKER)`. Needs `installFuzzConsole` when the marker is inside a logged object: Bombadil records those as `"Object"` |
 | `nothingUnder({ selector, container, exclude })` | no text outside `container` is drawn over, or slides under, say, a floating header's logo. Text inside `exclude` (default `OVERLAYS`: dialogs, `aria-modal`, menus, listboxes, tooltips; not `role="presentation"`, add it for MUI's modal roots) doesn't count, and while the target is covered (a modal's backdrop, a drawer) or off screen, nothing does: elementFromPoint must hit it at its center or near a corner |
@@ -281,12 +281,16 @@ outlived a render cascade. noBlankPage is built from them; so can an app's own
 | `forwardClicks({ label, exclude })` | only Next / Save / Submit / Pay / … buttons, to weight a workflow forward |
 | `fenced(generator)` | `generator`, or only Back outside the flow's fence |
 | `visits([[weight, path], …])` | `visit(path)`, a full same-origin load like a deep link; only paths inside the flow's fence |
+| `patient(generator, { share, quiet, errorSelector, within })` | `generator`, with Wait taking `share` (default 0.6) of the weight while the page owes an alert for a failed write (in flight, or landed within `within` s, none showing). Without it the walker mostly leaves before the error shows, and failedWritesShown drops the write unjudged. Never forced: leaving mid-request is a real user too. Give it failedWritesShown's `quiet` and `errorSelector` |
 
 `apiCalls()` is not a property: call it once at the top level of the spec,
 unexported (Bombadil refuses an export that isn't a property or an action).
 It records the mock API calls each state saw, as the `api` snapshot, for the
 report's API coverage (below). `milestones({ name: (doc, win) => boolean })`,
 the same way, records where a workflow got done ([Milestones](#milestones)).
+`writeOutcomes()`, the same way, records how each failed write
+failedWritesShown judged ended (`met`, `broken`, `dropped`), for the report's
+coverage tab.
 
 `failedWritesShown`, `consoleQuietUnlessFaulted` and `spinnersClear` read
 `window.__mockFaults`, which the app's fault injector fills (below).
@@ -459,6 +463,13 @@ project's history.
 variants seen of those known, and the flows that called it, summed over every
 sweep. Endpoints in the inventory that nothing called are dimmed. It shows
 only for projects whose spec calls `apiCalls()`.
+
+**Failed writes** (the coverage tab, below API coverage; `projects[].writes`)
+counts the latest sweep's failed writes by how failedWritesShown's obligation
+ended: shown (`met`), unannounced (`broken`, a finding), or left before the
+app could answer (`dropped`). Mostly dropped means the property rarely got to
+judge: wrap the actions in `patient()`. It shows only for projects whose spec
+calls `writeOutcomes()`.
 
 For agents:
 
