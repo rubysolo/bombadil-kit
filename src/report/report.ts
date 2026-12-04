@@ -2,7 +2,7 @@ import type { RunTarget } from './record.ts';
 import type { ProjectInfo } from './project.ts';
 import { causeId, type Snapshot } from './findings.ts';
 import { appFrame, frameLabel } from './stack.ts';
-import type { ApiCoverage, Step } from './runs.ts';
+import type { ApiCoverage, Step, WriteCounts } from './runs.ts';
 import type { CallOutcome } from '../page-protocol.ts';
 import { mergeApi, statusOf, type FindingRecord, type FlowMilestones, type RunInfo, type State, type Status } from './state.ts';
 import { TRACE_FILE } from '../trace.ts';
@@ -110,6 +110,14 @@ export interface ReportProject {
   api?: { endpoints: ReportEndpoint[]; reached: number; known: number };
   /** Per flow with milestones expected or recorded; absent when none has. */
   milestones?: ReportFlowMilestones[];
+  /**
+   * Failed writes in its latest sweep, by how failedWritesShown's obligation
+   * ended: `met` (the alert showed), `broken` (a finding), `dropped` (the
+   * walker left before the app could show one). Mostly dropped means the
+   * property was rarely exercised: wrap the actions in patient(). Absent
+   * when the spec doesn't call writeOutcomes().
+   */
+  writes?: WriteCounts;
   /** The latest sweep's runs, then the replays made since (`replay_of` set: no part of any sweep). */
   runs: { id: string; seed: number; actions: number; exit_code: number; started_at: string; command: string; replay_of?: string }[];
   history: { sweep: number; at: string; findings: number; actions: number }[];
@@ -343,6 +351,7 @@ export const buildReport = (state: State, info: Record<string, ProjectInfo>, opt
       ],
       ...(api ? { api } : {}),
       ...(milestones ? { milestones } : {}),
+      ...(sp.writes ? { writes: { ...sp.writes } } : {}),
       runs,
       history: sweeps.map((s) => ({
         sweep: s.id,

@@ -1,5 +1,5 @@
 import type { RunTarget } from './record.ts';
-import type { ApiCoverage, RunFinding, RunResult } from './runs.ts';
+import type { ApiCoverage, RunFinding, RunResult, WriteCounts } from './runs.ts';
 
 /**
  * state.json: the history that turns one run's violations into cases with a
@@ -20,6 +20,8 @@ export interface SweepProject {
   runs: string[];
   actions: number;
   routes: Record<string, number>;
+  /** Failed writes by outcome over its runs; absent when none recorded them (writeOutcomes). */
+  writes?: WriteCounts;
 }
 
 export interface Sweep {
@@ -143,6 +145,10 @@ export const applySweep = (state: State, runs: readonly RunResult[], at: string)
     p.runs.push(run.id);
     p.actions += run.actions;
     for (const [route, n] of Object.entries(run.routes)) p.routes[route] = (p.routes[route] ?? 0) + n;
+    if (run.writes) {
+      const w = (p.writes ??= { met: 0, broken: 0, dropped: 0 });
+      for (const k of ['met', 'broken', 'dropped'] as const) w[k] += run.writes[k];
+    }
     const flows = (coverage[run.meta.project] ??= {});
     const flow = run.meta.flow ?? 'explore';
     flows[flow] = union(flows[flow], run.rendered);

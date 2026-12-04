@@ -2,6 +2,7 @@
 // which planted bug each one has to catch.
 import {
   apiCalls,
+  writeOutcomes,
   appRenders as renders,
   consoleQuietUnlessFaulted,
   errorBoundaryNeverShown,
@@ -31,6 +32,9 @@ export const appRenders = renders({ root: '#root' });
 // Not a property (so not exported: Bombadil would refuse it): which mock API
 // endpoints each flow called, for the report's API coverage.
 apiCalls();
+// Not a property: how each failed write failedWritesShown judged ended (shown,
+// unannounced, left before the app could answer), for the report's coverage tab.
+writeOutcomes();
 // Not a property either: where a workflow got done, per flow. flows.json says
 // which ones each flow expects; explore reaching them shows as undeclared.
 milestones({

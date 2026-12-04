@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { consoleErrorExcused, unexcusedConsoleErrors, faultInFlight, freshFailedWrite, isWriteFault, unannouncedWrite, faultLine, requestPattern, type InjectedFault, type WriteWatch } from '../spec/faults.ts';
+import { alertOwed, consoleErrorExcused, unexcusedConsoleErrors, faultInFlight, freshFailedWrite, isWriteFault, unannouncedWrite, faultLine, requestPattern, type InjectedFault, type WriteWatch } from '../spec/faults.ts';
 import { FAULTS, INJECTED_MARKER } from '../src/app/faults.ts';
 
 const t = 1_000_000;
@@ -184,16 +184,17 @@ test('unannouncedWrite: with `deliveredAt`, leaving before delivery drops it and
   assert.equal(unannouncedWrite(stay, [f], t + 10, [], 1, false), null);
   assert.equal(unannouncedWrite(stay, [f], t + 7000, [], 1, false), null);
   assert.equal(lineOf(unannouncedWrite(stay, [f], t + 8100, [], 1, false)), line);
-  // Leaving after delivery without an alert: unannounced, with no leaveGrace on top (the layer said when).
+  // Leaving after delivery + settle without an alert: unannounced, with no leaveGrace on top (the layer said when).
   const late = watch();
   assert.equal(unannouncedWrite(late, [f], t + 10, [], 1, false), null);
-  assert.equal(unannouncedWrite(late, [f], t + 3050, [], 1, false), null);
-  assert.equal(lineOf(unannouncedWrite(late, [f], t + 3100, [], 2, false)), line);
-  // Delivered when logged (withFaults): leaving at +40ms is unannounced, as before leaveGrace.
+  assert.equal(unannouncedWrite(late, [f], t + 3500, [], 1, false), null);
+  assert.equal(lineOf(unannouncedWrite(late, [f], t + 3550, [], 2, false)), line);
+  // Delivered when logged (withFaults): a state at +500ms on its page binds it, so leaving after is unannounced.
   const now = fault({ deliveredAt: t });
   const quick = watch();
   assert.equal(unannouncedWrite(quick, [now], t + 10, [], 1, false), null);
-  assert.equal(lineOf(unannouncedWrite(quick, [now], t + 40, [], 2, false)), line);
+  assert.equal(unannouncedWrite(quick, [now], t + 500, [], 1, false), null);
+  assert.equal(lineOf(unannouncedWrite(quick, [now], t + 540, [], 2, false)), line);
 });
 
 test('unannouncedWrite: with `deliveredAt`, left means no state on its page was captured after delivery', () => {
@@ -205,11 +206,48 @@ test('unannouncedWrite: with `deliveredAt`, left means no state on its page was 
   assert.equal(unannouncedWrite(w, [f], t + 10, [], 1, false), null);
   assert.equal(unannouncedWrite(w, [f], t + 60, [], 2, false), null);
   assert.deepEqual(w.pending, []);
-  // A state on its page at or after delivery: owed from then on.
+  // A state on its page `settle` ms after delivery: owed from then on.
   const seen = watch();
   assert.equal(unannouncedWrite(seen, [f], t + 10, [], 1, false), null);
-  assert.equal(unannouncedWrite(seen, [f], t + 50, [], 1, false), null);
-  assert.equal(lineOf(unannouncedWrite(seen, [f], t + 90, [], 2, false)), line);
+  assert.equal(unannouncedWrite(seen, [f], t + 550, [], 1, false), null);
+  assert.equal(lineOf(unannouncedWrite(seen, [f], t + 590, [], 2, false)), line);
+});
+
+test('unannouncedWrite: a state captured just after delivery is not the app having had time to show it', () => {
+  // Seen in the wild (a profile Save): the 500 lands at +50, the next state is
+  // captured at +52, before React re-rendered the error, and the walker goes
+  // Back at +80. Delivery is when the app got the error, not when it could
+  // show it; `settle` (500ms) is that time.
+  const f = fault({ deliveredAt: t + 50 });
+  const w = watch();
+  assert.equal(unannouncedWrite(w, [f], t + 10, [], 1, false), null);
+  assert.equal(unannouncedWrite(w, [f], t + 52, [], 1, false), null);
+  assert.equal(unannouncedWrite(w, [f], t + 80, [], 2, false), null);
+  assert.deepEqual(w.pending, []);
+  // Staying out the settle time binds it; then leaving reports it.
+  const stay = watch();
+  assert.equal(unannouncedWrite(stay, [f], t + 10, [], 1, false), null);
+  assert.equal(unannouncedWrite(stay, [f], t + 552, [], 1, false), null);
+  assert.equal(lineOf(unannouncedWrite(stay, [f], t + 580, [], 2, false)), line);
+  // settle is the last argument, in ms: 0 is the rule before it.
+  const strict = watch();
+  assert.equal(unannouncedWrite(strict, [f], t + 10, [], 1, false, 5000, 1500, 1000, 0), null);
+  assert.equal(unannouncedWrite(strict, [f], t + 52, [], 1, false, 5000, 1500, 1000, 0), null);
+  assert.equal(lineOf(unannouncedWrite(strict, [f], t + 80, [], 2, false, 5000, 1500, 1000, 0)), line);
+});
+
+test('unannouncedWrite: records how each failed write ended, in order', () => {
+  const w = watch();
+  const met = fault({ path: '/met', deliveredAt: t });
+  const dropped = fault({ path: '/dropped', deliveredAt: t + 100 });
+  const broken = fault({ path: '/broken', deliveredAt: t + 1000 });
+  unannouncedWrite(w, [met], t + 10, [], 1, true);
+  unannouncedWrite(w, [met, dropped], t + 110, [], 1, false);
+  unannouncedWrite(w, [met, dropped], t + 120, [], 2, false);
+  unannouncedWrite(w, [met, dropped, broken], t + 1010, [], 2, false);
+  unannouncedWrite(w, [met, dropped, broken], t + 1600, [], 2, false);
+  assert.equal(lineOf(unannouncedWrite(w, [met, dropped, broken], t + 1650, [], 3, false)), 'POST /broken → 500');
+  assert.deepEqual(w.outcomes, ['met', 'dropped', 'broken']);
 });
 
 test('unannouncedWrite: no alert within `within` ms on that page is unannounced', () => {
@@ -253,7 +291,8 @@ test('unannouncedWrite: with `href`, a write sent from the page it is first seen
   const w = watch();
   assert.equal(unannouncedWrite(w, [], t, [], login, false), null);
   assert.equal(unannouncedWrite(w, [f], t + 39, [], signup, false), null);
-  assert.equal(lineOf(unannouncedWrite(w, [f], t + 80, [], login, false)), line);
+  assert.equal(unannouncedWrite(w, [f], t + 520, [], signup, false), null);
+  assert.equal(lineOf(unannouncedWrite(w, [f], t + 560, [], login, false)), line);
   // An alert there settles it.
   const shown = watch();
   assert.equal(unannouncedWrite(shown, [], t, [], login, false), null);
@@ -266,13 +305,15 @@ test('unannouncedWrite: an `href` matching neither page, or no url, falls back t
   const w = watch();
   assert.equal(unannouncedWrite(w, [], t, [], login, false), null);
   assert.equal(unannouncedWrite(w, [f], t + 39, [], signup, false), null);
-  assert.equal(lineOf(unannouncedWrite(w, [f], t + 80, [], login, false)), line);
+  assert.equal(unannouncedWrite(w, [f], t + 520, [], signup, false), null);
+  assert.equal(lineOf(unannouncedWrite(w, [f], t + 560, [], login, false)), line);
   // A bare entry id (no url) ignores href.
   const bare = watch();
   const g = fault({ deliveredAt: t + 20, href: login.url });
   assert.equal(unannouncedWrite(bare, [], t, [], 1, false), null);
   assert.equal(unannouncedWrite(bare, [g], t + 39, [], 2, false), null);
-  assert.equal(lineOf(unannouncedWrite(bare, [g], t + 64, [], 1, true)), line);
+  assert.equal(unannouncedWrite(bare, [g], t + 520, [], 2, false), null);
+  assert.equal(lineOf(unannouncedWrite(bare, [g], t + 544, [], 1, true)), line);
 });
 
 test('unannouncedWrite: only fresh, unquiet error writes; each one owes its own alert', () => {
@@ -324,4 +365,22 @@ test("failedWritesShown's snapshot: one id per endpoint and page, whatever the s
   assert.equal(id(a), id(b));
   assert.notEqual(id(a), id(fault({ path: '/orders/TEST-BASIC-ORDER/payment' })));
   assert.equal(detailText(snap(a)), 'POST /orders/:id/design_requests');
+});
+
+test("alertOwed: a failed write from this page, in flight or landed within `within`, with no alert up", () => {
+  const here = 'http://app.test/profile';
+  const f = fault({ deliveredAt: t + 50, href: here });
+  // In flight (not delivered yet) and just landed: owed.
+  assert.equal(alertOwed([f], t + 10, here, false), true);
+  assert.equal(alertOwed([f], t + 200, here, false), true);
+  // An alert up, or past `within`: not owed.
+  assert.equal(alertOwed([f], t + 200, here, true), false);
+  assert.equal(alertOwed([f], t + 5050, here, false), false);
+  // Sent from another page, quiet, a read, or only slow: not this page's to wait for.
+  assert.equal(alertOwed([f], t + 200, 'http://app.test/', false), false);
+  assert.equal(alertOwed([f], t + 200, here, false, { quiet: [/^POST \/orders$/] }), false);
+  assert.equal(alertOwed([fault({ method: 'GET' })], t + 10, here, false), false);
+  assert.equal(alertOwed([fault({ kind: 'slow', delayMs: 100 })], t + 10, here, false), false);
+  // No href: any page.
+  assert.equal(alertOwed([fault()], t + 10, 'http://app.test/anywhere', false), true);
 });

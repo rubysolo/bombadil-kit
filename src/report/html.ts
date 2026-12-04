@@ -313,6 +313,15 @@ function milestonesSection(flows) {
     '<div class="empty">Highlighted milestones were expected but not reached in the flow\'s latest sweep: a prompt to improve the flow (its start, fence, fixtures) or its actions, not a finding. flows.json says which milestones a flow expects.</div>';
 }
 
+// How the latest sweep's failed writes ended: whether failedWritesShown was exercised, or its obligations kept being dropped.
+function writesSection(w) {
+  if (!w) return '';
+  const total = w.met + w.broken + w.dropped;
+  return '<div class="head"><h2>Failed writes</h2><span class="dim" style="font-size:12px">' + total + ' in the latest sweep</span></div>' +
+    '<div class="empty">' + w.met + ' shown · ' + w.broken + ' unannounced · ' + w.dropped + ' left before the app could answer' +
+    (total && w.dropped > (w.met + w.broken) ? '. Mostly left early: failedWritesShown rarely got to judge. Wrap the actions in <code>patient()</code>.' : '.') + '</div>';
+}
+
 function project(name, tab) {
   const p = byProject(name);
   if (!p) return header(home, '') + '<div class="panel pad">No project ' + esc(name) + '</div>';
@@ -339,7 +348,7 @@ function project(name, tab) {
       '<div class="route' + (openRoutes.has(r.template) ? ' bad' : r.states === 0 ? ' none' : '') + '"><b title="' + esc(r.template) + '">' + routeLabel(r.template) + '</b><small>' +
       (r.states ? r.states.toLocaleString('en-US') + ' states' : 'never reached') + (r.known ? '' : ' · not in the route list') + '</small></div>').join('') + '</div>' +
       '<div class="empty">Dashed routes were never reached: give the fuzzer a fixture or a start URL for them. Routes come from routes.json beside the spec, or the <code>routes</code> config key.</div>' +
-      apiSection(p.api);
+      apiSection(p.api) + writesSection(p.writes);
   } else if (tab === 'milestones' && p.milestones) {
     body = milestonesSection(p.milestones);
   } else {

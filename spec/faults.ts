@@ -76,7 +76,16 @@ export interface WriteWatch {
   seen: { has(f: InjectedFault): boolean; add(f: InjectedFault): unknown };
   /** The previous state's entry, when its url was given: a write it sent may first be seen on the next. */
   last?: HistoryEntry;
+  /**
+   * How each failed write ended, in order, until writeOutcomes takes them:
+   * `met` (an alert showed on its page), `broken` (reported), `dropped` (the
+   * walker left before the app could have shown one). Absent until the first.
+   */
+  outcomes?: WriteOutcome[];
 }
+
+/** How a failed write's obligation ended. */
+export type WriteOutcome = 'met' | 'broken' | 'dropped';
 
 /** A history entry, by Bombadil's id, and the page's `location.href` on it. */
 export interface HistoryEntry {
@@ -95,10 +104,11 @@ export const deliveredAt = (f: InjectedFault) => f.deliveredAt ?? f.at;
  * `quiet`, an error) is owed an alert on the history entry the walker is on
  * when it's first seen: where the user is when the failure lands. An alert
  * there settles it. `within` ms passing, or leaving that entry, makes it
- * unannounced: returns the fault, once. Leaving before the error could have
- * reached the app drops it instead: with no state on its page captured at or
- * after `deliveredAt` when the fault has one (the walker leaves between two
- * captures, and the next page's first one can come after delivery), else
+ * unannounced: returns the fault, once. Leaving before the app could have
+ * shown the error drops it instead: with no state on its page captured at or
+ * after `deliveredAt + settle` when the fault has one (delivery is when the
+ * error reached the app, not when it rendered: a state captured a few ms after
+ * delivery, then Back, gave the app no time to answer), else
  * within `leaveGrace` ms of when it was first seen (a mock layer
  * may log the fault when the call starts and answer after a delay; a walker
  * that clicks away right after Save is gone by then). `within` counts from
@@ -122,7 +132,11 @@ export const unannouncedWrite = (
   within = 5000,
   fresh = 1500,
   leaveGrace = 1000,
+  settle = 500,
 ): InjectedFault | null => {
+  const ended = (outcome: WriteOutcome, n = 1) => {
+    if (n > 0) (watch.outcomes ??= []).push(...Array<WriteOutcome>(n).fill(outcome));
+  };
   const here = typeof on === 'number' ? undefined : on;
   const entry = typeof on === 'number' ? on : on.id;
   const last = watch.last;
@@ -137,19 +151,50 @@ export const unannouncedWrite = (
     watch.pending.push(
       f.deliveredAt === undefined
         ? { fault: f, entry: sender(f), since, leaveBy: now + leaveGrace }
-        : { fault: f, entry: sender(f), since, leaveBy: f.deliveredAt, delivered: true },
+        : { fault: f, entry: sender(f), since, leaveBy: f.deliveredAt + settle, delivered: true },
     );
   }
-  // Captured on its page after the error landed: the walker saw it, so it's owed.
+  // Captured on its page `settle` ms after the error landed: the app had time to show it, so it's owed.
   for (const p of watch.pending) if (p.delivered && p.entry === entry && p.leaveBy !== undefined && now >= p.leaveBy) delete p.leaveBy;
-  if (alertShown) watch.pending = watch.pending.filter((p) => p.entry !== entry);
-  // Left before the error could have reached the app: nothing was owed.
-  watch.pending = watch.pending.filter((p) => p.entry === entry || p.leaveBy === undefined || (!p.delivered && now >= p.leaveBy));
+  if (alertShown) {
+    const before = watch.pending.length;
+    watch.pending = watch.pending.filter((p) => p.entry !== entry);
+    ended('met', before - watch.pending.length);
+  }
+  // Left before the app could have shown it: nothing was owed.
+  const kept = watch.pending.filter((p) => p.entry === entry || p.leaveBy === undefined || (!p.delivered && now >= p.leaveBy));
+  ended('dropped', watch.pending.length - kept.length);
+  watch.pending = kept;
   const late = watch.pending.find((p) => p.entry !== entry || now - p.since > within);
   if (!late) return null;
   watch.pending = watch.pending.filter((p) => p !== late);
+  ended('broken');
   return late.fault;
 };
+
+/**
+ * patient()'s trigger: whether the page at `url` owes an alert it isn't
+ * showing yet. A failed write (an error, not `quiet`) that is in flight or
+ * landed less than `within` ms ago, sent from this page when the fault says
+ * (`href`), with no alert up. In flight counts: a walker that leaves before
+ * the error lands never finds out whether the app would have shown it.
+ */
+export const alertOwed = (
+  faults: readonly InjectedFault[],
+  now: number,
+  url: string,
+  alertShown: boolean,
+  { quiet = [] as readonly RegExp[], within = 5000 } = {},
+) =>
+  !alertShown &&
+  faults.some(
+    (f) =>
+      isErrorFault(f) &&
+      isWriteFault(f) &&
+      now - deliveredAt(f) < within &&
+      (f.href === undefined || f.href === url) &&
+      !quiet.some((q) => q.test(`${f.method} ${f.path}`)),
+  );
 
 /**
  * The endpoint a request hit, for a finding's id: `METHOD /template`, the

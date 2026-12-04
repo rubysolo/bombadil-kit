@@ -35,6 +35,12 @@ export const reaching = (r: Row, names: string[]): Row => ({
   snapshots: [...r.snapshots, { index: 97, name: 'milestones', value: names, time: 0 }],
 });
 
+/** A state whose `writes` extractor (writeOutcomes) reported these failed writes ended. */
+export const ending = (r: Row, outcomes: string[]): Row => ({
+  ...r,
+  snapshots: [...r.snapshots, { index: 96, name: 'writes', value: outcomes, time: 0 }],
+});
+
 export const row = (i: number, url: string, action: unknown, violations: unknown[] = []): Row => ({
   timestamp: T0 + i * 1_000_000,
   action,

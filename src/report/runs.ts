@@ -58,7 +58,16 @@ export interface RunResult {
   api?: ApiCoverage;
   /** Times each milestone was reached (the spec's `milestones` extractor); absent when the spec has none. */
   milestones?: Record<string, number>;
+  /** How the failed writes failedWritesShown judged ended (the spec's `writes` extractor, writeOutcomes); absent when the spec has none. */
+  writes?: WriteCounts;
   findings: RunFinding[];
+}
+
+/** Failed writes by outcome: an alert showed on its page, a finding, or left before the app could show one. */
+export interface WriteCounts {
+  met: number;
+  broken: number;
+  dropped: number;
 }
 
 const iso = (micros: number): string => new Date(Math.floor(micros / 1000)).toISOString();
@@ -130,6 +139,7 @@ export const readRun = (dir: string, knownRoutes: readonly string[], trace: Trac
   const rendered = new Set<string>();
   const api: ApiSnap[] = [];
   let milestones: Record<string, number> | undefined;
+  let writes: WriteCounts | undefined;
   const byId = new Map<string, RunFinding>();
   // The last STEPS states, for a finding's steps and frames.
   const recent: { index: number; at: string; action: unknown; route: string; screenshot: boolean }[] = [];
@@ -147,6 +157,10 @@ export const readRun = (dir: string, knownRoutes: readonly string[], trace: Trac
       if (snap.name === 'milestones' && Array.isArray(snap.value)) {
         milestones ??= {};
         for (const name of snap.value) if (typeof name === 'string') milestones[name] = (milestones[name] ?? 0) + 1;
+      }
+      if (snap.name === 'writes' && Array.isArray(snap.value)) {
+        writes ??= { met: 0, broken: 0, dropped: 0 };
+        for (const o of snap.value as unknown[]) if (o === 'met' || o === 'broken' || o === 'dropped') writes[o] += 1;
       }
       if (snap.name !== 'rendered') continue;
       for (const f of (snap.value as { fresh?: string[] } | null)?.fresh ?? []) rendered.add(f);
@@ -193,6 +207,7 @@ export const readRun = (dir: string, knownRoutes: readonly string[], trace: Trac
     rendered: [...rendered].sort(),
     ...(api.length ? { api: readApi(api)! } : {}),
     ...(milestones ? { milestones } : {}),
+    ...(writes ? { writes } : {}),
     findings: [...byId.values()],
   };
 };

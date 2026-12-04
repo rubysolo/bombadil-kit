@@ -42,6 +42,7 @@ import {
   faultInFlight,
   freshFailedWrite,
   unannouncedWrite,
+  alertOwed,
   faultLine,
   requestPattern,
   isErrorFault,
@@ -52,6 +53,7 @@ import {
   unexcusedConsoleErrors,
   type ConsoleExcuse,
   type WriteWatch,
+  type WriteOutcome,
   type HistoryEntry,
   type FaultKind,
   type InjectedFault,
@@ -77,6 +79,7 @@ export {
   freshFailedWrite,
   hasSettled,
   unannouncedWrite,
+  alertOwed,
   faultLine,
   requestPattern,
   isErrorFault,
@@ -87,6 +90,7 @@ export {
   unexcusedConsoleErrors,
   type ConsoleExcuse,
   type WriteWatch,
+  type WriteOutcome,
   type HistoryEntry,
   type FaultKind,
   type InjectedFault,
@@ -273,9 +277,16 @@ export interface FailedWritesOptions {
    * drops it instead of reporting it: the mock layer may have logged it at
    * the call's start, and the walker left before the app could answer.
    * Only for faults without `deliveredAt`; with it, leaving before delivery
-   * drops it and leaving after reports it. Default 1000.
+   * drops it, and leaving after delivery + `settle` reports it. Default 1000.
    */
   leaveGrace?: number;
+  /**
+   * ms after a fault's `deliveredAt` the app gets to show the error before
+   * leaving its page counts against it. Delivery is when the error reached
+   * the app, not when it rendered: a state captured a few ms after it, then
+   * Back, isn't the app staying silent. Default 500; 0 is the rule before.
+   */
+  settle?: number;
   /**
    * The endpoint, for the finding's id. Gets the mock's inventory keys
    * (`__mockEndpoints`) as `endpoints`. Default requestPattern: the matching
@@ -300,6 +311,7 @@ export const failedWritesShown = ({
   errorSelector = '[role="alert"]',
   within = 5,
   leaveGrace = 1000,
+  settle = 500,
   request = requestPattern,
 }: FailedWritesOptions = {}) => {
   const unannounced = named(extract((state) => {
@@ -309,7 +321,7 @@ export const failedWritesShown = ({
     );
     // On the window, like __mockFaults: a page load starts both over.
     const watch = (win.__fuzzWrites ??= { pending: [], seen: new WeakSet() });
-    const fault = unannouncedWrite(watch, win.__mockFaults ?? [], Date.now(), quiet, { id: state.navigationHistory.current.id, url: win.location.href }, alertShown, within * 1000, undefined, leaveGrace);
+    const fault = unannouncedWrite(watch, win.__mockFaults ?? [], Date.now(), quiet, { id: state.navigationHistory.current.id, url: win.location.href }, alertShown, within * 1000, undefined, leaveGrace, settle);
     // `request` first: the report names a finding, and builds its id, from
     // the first string, so one endpoint's failures are one finding whatever
     // the status or record. The full line is the evidence.
@@ -508,6 +520,23 @@ export const milestones = (defs: Record<string, MilestoneDef>) => {
   return named(extract((state) => reachedMilestones(defs, state.document, state.window)), 'milestones');
 };
 
+/**
+ * Not a property: records, as the `writes` snapshot, how each failed write
+ * failedWritesShown judged ended: `met` (an alert showed on its page),
+ * `broken` (a finding), `dropped` (the walker left before the app could show
+ * one). The report counts them per flow, so a sweep says whether the
+ * property was exercised or its obligations kept being dropped. Call it once
+ * at the top level of the spec, unexported, like apiCalls; it needs
+ * failedWritesShown in the same spec.
+ */
+export const writeOutcomes = () => {
+  // The report reads the snapshot by this name.
+  return named(extract((state) => {
+    const watch = (state.window as FaultWindow).__fuzzWrites;
+    return watch?.outcomes?.length ? watch.outcomes.splice(0) : [];
+  }), 'writes');
+};
+
 // ------------------------------------------------------------------- actions
 
 // Random Unicode almost never passes validation, so on its own the fuzzer
@@ -658,6 +687,35 @@ export const forwardClicks = ({ label = FORWARD, exclude = 'header' } = {}) => {
 // elsewhere.
 const fence = extract((state) => decodeCookies(state.document.cookie).fence ?? null);
 const outsideFence = extract((state) => !inFence(decodeCookies(state.document.cookie).fence, state.document.location.pathname));
+
+export interface PatientOptions {
+  /** Share of the weight Wait gets while an alert is owed, above 0 and below 1. Default 0.6: likely, never forced. */
+  share?: number;
+  /** As failedWritesShown's: writes that fail silently, what shows an error, and seconds it has. */
+  quiet?: RegExp[];
+  errorSelector?: string;
+  within?: number;
+}
+
+/**
+ * `generator`'s actions, with Wait made likely while the page owes an alert
+ * for a failed write (alertOwed: in flight, or landed within `within`, and
+ * none showing). A walker that keeps clicking away rarely stays to see the
+ * error, so failedWritesShown rarely gets to judge the app; at 10% faults the
+ * case it's about is rare already. Never forced: leaving mid-request is a
+ * real user too, and finds its own bugs (a stale success, a double submit).
+ */
+export const patient = (generator: ActionGenerator, { share = 0.6, quiet = [], errorSelector = '[role="alert"]', within = 5 }: PatientOptions = {}) => {
+  if (!(share > 0 && share < 1)) throw new RangeError(`patient: share must be above 0 and below 1, got ${share}`);
+  const owed = named(extract((state) => {
+    const win = state.window as FaultWindow;
+    const shown = [...state.document.querySelectorAll(errorSelector)].some((el) => isVisible(el) && (el.textContent ?? '').trim() !== '');
+    return alertOwed(win.__mockFaults ?? [], Date.now(), win.location.href, shown, { quiet, within: within * 1000 });
+  }), 'owed');
+  const wait = actions(() => ['Wait']);
+  const leaning = weighted([[Math.round(share * 100), wait], [Math.round((1 - share) * 100), generator]]);
+  return actions(() => (owed.current ? leaning.generate() : generator.generate()));
+};
 
 /** `generator`'s actions, or only Back while the page is outside the flow's fence. */
 export const fenced = (generator: ActionGenerator) => actions(() => (outsideFence.current ? ['Back'] : generator.generate()));
