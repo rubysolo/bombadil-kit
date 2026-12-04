@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { describeAction, detailKey, detailText, findingId, routeTemplate } from '../src/report/findings.ts';
 import { readRun } from '../src/report/runs.ts';
-import { always, calling, fakeTrace, reaching, rendering, row, timedOut, tmp, writeRun } from './helpers.ts';
+import { always, calling, fakeTrace, reaching, ending, rendering, row, timedOut, tmp, writeRun } from './helpers.ts';
 
 test('routeTemplate prefers a known route pattern', () => {
   const known = ['/orders/:orderNumber/prepare-store', '/login'];
@@ -206,4 +206,18 @@ test('readRun counts the milestones reached, and reads the ones its flow expects
 test('readRun has no milestones for a spec without the extractor; one that reached none has {}', () => {
   assert.equal(readRun(writeRun(tmp(), { id: 'r1', rows: [row(0, '/login', null)] }), [], fakeTrace).milestones, undefined);
   assert.deepEqual(readRun(writeRun(tmp(), { id: 'r1', rows: [reaching(row(0, '/login', null), [])] }), [], fakeTrace).milestones, {});
+});
+
+test('readRun counts how failed writes ended; a spec without writeOutcomes has none', () => {
+  const dir = writeRun(tmp(), {
+    id: 'r1',
+    rows: [
+      ending(row(0, '/profile', null), []),
+      ending(row(1, '/profile', 'Click'), ['met']),
+      ending(row(2, '/', 'Back'), ['dropped', 'dropped', 'bogus']),
+      ending(row(3, '/profile', 'Click'), ['broken']),
+    ],
+  });
+  assert.deepEqual(readRun(dir, [], fakeTrace).writes, { met: 1, broken: 1, dropped: 2 });
+  assert.equal(readRun(writeRun(tmp(), { id: 'r2', rows: [row(0, '/login', null)] }), [], fakeTrace).writes, undefined);
 });

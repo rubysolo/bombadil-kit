@@ -141,6 +141,16 @@ test('buildReport shows per flow its expected milestones (reached, history), the
   assert.ok(!('milestones' in plain.projects[0]!), 'no milestones, no milestones field');
 });
 
+test('buildReport gives each project its latest sweep\'s failed writes by outcome, summed over runs', () => {
+  const w = (id: string, writes?: RunResult['writes']): RunResult => ({ ...run(id, []), ...(writes ? { writes } : {}) });
+  let s = applySweep(emptyState(), [w('r1', { met: 9, broken: 9, dropped: 9 })], 't1');
+  s = applySweep(s, [w('r2', { met: 1, broken: 0, dropped: 4 }), w('r3', { met: 2, broken: 1, dropped: 0 }), w('r4')], 't2');
+  const report = buildReport(s, {}, { generatedAt: 'now', evidence: () => [] });
+  assert.deepEqual(report.projects[0]!.writes, { met: 3, broken: 1, dropped: 4 });
+  const plain = buildReport(applySweep(emptyState(), [run('r1', [])], 't1'), {}, { generatedAt: 'now', evidence: () => [] });
+  assert.ok(!('writes' in plain.projects[0]!), 'no writeOutcomes, no writes field');
+});
+
 test('repro.replay rides along with the run, and a run without it is as before', () => {
   const withReplay = run('r9', [{ property: 'spinnersSettle', route: '/cart' }]);
   withReplay.meta = { ...withReplay.meta, replay: 'npx bombadil-kit run --reproduce tmp/r/web/r9 --faults 0.1 --width 390 --height 844' };

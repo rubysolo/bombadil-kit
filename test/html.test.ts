@@ -68,6 +68,19 @@ test('the coverage tab has no API section when no run had api data', () => {
   assert.doesNotMatch(page, /API coverage/);
 });
 
+test('the coverage tab says how failed writes ended, and when most were left early, to wrap actions in patient()', () => {
+  const withWrites = (writes?: Report['projects'][number]['writes']) => {
+    const r = project();
+    return { ...r, projects: [{ ...r.projects[0]!, ...(writes ? { writes } : {}) }] } as Report;
+  };
+  const many = rendered(withWrites({ met: 1, broken: 0, dropped: 7 }), '#/p/web/coverage');
+  assert.match(many, /<h2>Failed writes<\/h2><span[^>]*>8 in the latest sweep/);
+  assert.match(many, /1 shown · 0 unannounced · 7 left before the app could answer\. Mostly left early/);
+  const fine = rendered(withWrites({ met: 5, broken: 1, dropped: 2 }), '#/p/web/coverage');
+  assert.doesNotMatch(fine, /Mostly left early/);
+  assert.doesNotMatch(rendered(withWrites(), '#/p/web/coverage'), /Failed writes/);
+});
+
 const withMilestones = (milestones?: Report['projects'][number]['milestones']) => {
   const r = project();
   return { ...r, projects: [{ ...r.projects[0]!, ...(milestones ? { milestones } : {}) }] } as Report;

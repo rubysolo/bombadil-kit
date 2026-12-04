@@ -10,13 +10,13 @@ export * from './properties.ts';
 
 import { actions, weighted } from '@antithesishq/bombadil/browser';
 import { inputs, navigation, scroll } from '@antithesishq/bombadil/browser/defaults/actions';
-import { fenced, formActions, forwardClicks, pageClicks } from 'bombadil-kit/spec';
+import { fenced, formActions, forwardClicks, pageClicks, patient } from 'bombadil-kit/spec';
 
 const wait = actions(() => ['Wait']);
 
 // Outside the flow's paths the only move is Back.
 export const appActions = fenced(
-  weighted([
+  patient(weighted([
     [10, pageClicks({ exclude: 'header' })],
     [6, forwardClicks({ exclude: 'header' })],
     [6, formActions],
@@ -24,5 +24,5 @@ export const appActions = fenced(
     [2, scroll],
     [1, navigation],
     [1, wait],
-  ]),
+  ]), { quiet: [/^DELETE \/session$/] }),
 );
