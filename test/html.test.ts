@@ -185,6 +185,20 @@ test('project rerun commands have copy buttons; replays do not', () => {
   assert.equal(sweeps.match(/data-copy=/g)?.length, 2, 'the sidebar and the sweep run, not the replay');
 });
 
+test("the sweep's runs say how a run ended, unless it ran out its time", () => {
+  const r = project();
+  const runs = [
+    { id: 'web/r1', seed: 1, actions: 5, exit_code: 1, started_at: 't', command: 'x', end: { kind: 'failed', message: 'the page under test crashed (status crashed, error code 5)', action: 'click button "<Pay>"' } },
+    { id: 'web/r2', seed: 2, actions: 5, exit_code: 1, started_at: 't', command: 'x', end: { kind: 'stalled' } },
+    { id: 'web/r3', seed: 3, actions: 5, exit_code: 0, started_at: 't', command: 'x', end: { kind: 'time_limit' } },
+    { id: 'web/r4', seed: 4, actions: 5, exit_code: 0, started_at: 't', command: 'x' },
+  ];
+  const page = rendered({ ...r, projects: [{ ...r.projects[0]!, runs }] } as Report, '#/p/web/sweeps');
+  assert.match(page, /the page under test crashed \(status crashed, error code 5\) after click button &quot;&lt;Pay&gt;&quot;/);
+  assert.match(page, /web\/r2[\s\S]*?stalled/);
+  assert.doesNotMatch(page, /time_limit|time limit/);
+});
+
 test('every command on every page is the one command-line component: prompt, wrapping text, copy button', () => {
   const r = withFinding();
   const runs = [{ id: 'web/r1', seed: 1, actions: 5, exit_code: 0, started_at: 't', command: 'npx bombadil-kit run --seed 1' }];

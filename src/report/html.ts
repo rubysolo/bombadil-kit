@@ -192,6 +192,11 @@ const cmd = (text, opts = {}) =>
   (opts.note ? ' <span class="dim">' + esc(opts.note) + '</span>' : '') + '</code>' +
   '<button type="button" class="copy" data-copy="' + esc(text) + '" title="Copy to clipboard">COPY</button></div>';
 
+// How a run ended, when its trace said and it didn't simply run out its time:
+// Bombadil's own wording, and the action no state followed.
+const ENDED = { stalled: 'the driver stalled', interrupted: 'the run was interrupted' };
+const endText = (e) =>
+  !e || e.kind === 'time_limit' ? '' : (e.message || ENDED[e.kind] || e.kind.replace(/_/g, ' ')) + (e.action ? ' after ' + e.action : '');
 const header = (crumbs, right) =>
   '<header class="bar"><div class="crumbs"><span class="led' + (R.summary.new + R.summary.open ? ' bad' : '') + '"></span>' + crumbs + '</div>' +
   '<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center">' + right + '</div></header>';
@@ -347,7 +352,7 @@ function project(name, tab) {
     body = '<div class="chart">' + p.history.map((h, i) =>
       '<div class="' + (i === p.history.length - 1 ? 'last' : '') + '"><span class="w">' + h.findings + '</span><i style="height:' + Math.max(2, (120 * h.findings) / max) + 'px"></i><span>#' + h.sweep + '</span></div>').join('') + '</div>' +
       '<div class="scroll"><table><thead><tr><th>RUN (LATEST SWEEP)</th><th>SEED</th><th>ACTIONS</th><th>EXIT</th><th>RERUN</th></tr></thead><tbody>' +
-      p.runs.map((r) => '<tr><td>' + esc(r.id) + '</td><td>' + r.seed + '</td><td>' + r.actions.toLocaleString('en-US') + '</td><td class="' + (r.exit_code ? 'm' : 'g') + '">' + r.exit_code + '</td><td class="dim">' + (r.replay_of ? esc('replay of ' + r.replay_of) : r.command ? cmd(r.command) : '') + '</td></tr>').join('') +
+      p.runs.map((r) => '<tr><td>' + esc(r.id) + '</td><td>' + r.seed + '</td><td>' + r.actions.toLocaleString('en-US') + '</td><td class="' + (r.exit_code ? 'm' : 'g') + '">' + r.exit_code + (endText(r.end) ? ' <span class="dim">' + esc(endText(r.end)) + '</span>' : '') + '</td><td class="dim">' + (r.replay_of ? esc('replay of ' + r.replay_of) : r.command ? cmd(r.command) : '') + '</td></tr>').join('') +
       '</tbody></table></div>';
   }
   const last = p.runs.filter((r) => !r.replay_of).at(-1);

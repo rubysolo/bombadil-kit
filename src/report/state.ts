@@ -1,5 +1,5 @@
 import type { RunTarget } from './record.ts';
-import type { ApiCoverage, RunFinding, RunResult } from './runs.ts';
+import type { ApiCoverage, RunEnd, RunFinding, RunResult } from './runs.ts';
 
 /**
  * state.json: the history that turns one run's violations into cases with a
@@ -79,6 +79,8 @@ export interface RunInfo {
   replay_of?: string;
   spec: string;
   target: RunTarget;
+  /** How the run ended, when its trace said (Bombadil after 0.8). */
+  end?: RunEnd;
 }
 
 export interface State {
@@ -113,7 +115,7 @@ export const emptyState = (): State => ({ schema: 'bombadil-state/v1', sweeps: [
 const runInfo = (r: RunResult, sweep: number): RunInfo => ({
   sweep, seed: r.meta.seed, actions: r.actions, exit_code: r.meta.exit_code, started_at: r.meta.started_at,
   command: r.meta.command ?? '', replay: r.meta.replay, ...(r.meta.replay_of ? { replay_of: r.meta.replay_of } : {}),
-  spec: r.meta.spec, target: r.meta.target,
+  spec: r.meta.spec, target: r.meta.target, ...(r.end ? { end: r.end } : {}),
 });
 
 /**

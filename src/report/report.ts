@@ -2,7 +2,7 @@ import type { RunTarget } from './record.ts';
 import type { ProjectInfo } from './project.ts';
 import { causeId, type Snapshot } from './findings.ts';
 import { appFrame, frameLabel } from './stack.ts';
-import type { ApiCoverage, Step } from './runs.ts';
+import type { ApiCoverage, RunEnd, Step } from './runs.ts';
 import type { CallOutcome } from '../page-protocol.ts';
 import { mergeApi, statusOf, type FindingRecord, type FlowMilestones, type RunInfo, type State, type Status } from './state.ts';
 import { TRACE_FILE } from '../trace.ts';
@@ -111,7 +111,8 @@ export interface ReportProject {
   /** Per flow with milestones expected or recorded; absent when none has. */
   milestones?: ReportFlowMilestones[];
   /** The latest sweep's runs, then the replays made since (`replay_of` set: no part of any sweep). */
-  runs: { id: string; seed: number; actions: number; exit_code: number; started_at: string; command: string; replay_of?: string }[];
+  /** `end`: how the run ended, when its trace said (Bombadil after 0.8). */
+  runs: { id: string; seed: number; actions: number; exit_code: number; started_at: string; command: string; replay_of?: string; end?: RunEnd }[];
   history: { sweep: number; at: string; findings: number; actions: number }[];
 }
 
@@ -324,6 +325,7 @@ export const buildReport = (state: State, info: Record<string, ProjectInfo>, opt
       return {
         id, seed: r?.seed ?? 0, actions: r?.actions ?? 0, exit_code: r?.exit_code ?? 0, started_at: r?.started_at ?? '', command: r?.command ?? '',
         ...(r?.replay_of ? { replay_of: r.replay_of } : {}),
+        ...(r?.end ? { end: r.end } : {}),
       };
     });
     const firstRun = runInfo(sp.runs[0] ?? '');

@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { buildRun, writeRunRecord } from '../src/report/record.ts';
-import { TRACE_FILE, type TraceReader, type TraceRow } from '../src/trace.ts';
+import { TRACE_FILE, traceEnd, type TraceReader, type TraceRow } from '../src/trace.ts';
 import { renderHtml } from '../src/report/html.ts';
 import type { Report } from '../src/report/report.ts';
 
@@ -85,21 +85,37 @@ export interface RunSpec {
   startedAt?: string;
   /** run.json's expected_milestones. */
   expected?: string[];
+  /** The trace's end record, which traces from 0.8 don't have. */
+  end?: TraceEndRecord;
 }
 
-/** A trace file the way `fakeTrace` reads it: one row per line, JSON, in place of Bombadil's binary. */
-export const writeTrace = (file: string, rows: Row[]) => writeFileSync(file, rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
+/** A trace's end record, as `bombadil trace --json` prints it after the last state (after 0.8). */
+export interface TraceEndRecord {
+  action: unknown;
+  action_template_key: unknown;
+  error: { kind: string; message?: string };
+}
+
+const isEnd = (line: object): line is TraceEndRecord => 'error' in line;
+
+/**
+ * A trace file the way `fakeTrace` reads it: one row per line, JSON, in place
+ * of Bombadil's binary; `end`, when given, is its last line.
+ */
+export const writeTrace = (file: string, rows: Row[], end?: TraceEndRecord) =>
+  writeFileSync(file, [...rows, ...(end ? [end] : [])].map((r) => JSON.stringify(r)).join('\n') + '\n');
 
 /**
  * Reads what `writeTrace` wrote, as `bombadilTrace` reads a real trace: a
  * state's index is its line. A screenshot is written as `<index>.jpeg`.
  */
 export const fakeTrace: TraceReader = {
-  states: (file) =>
-    readFileSync(file, 'utf8')
-      .split('\n')
-      .filter((l) => l.trim() !== '')
-      .map((l, index) => ({ index, ...(JSON.parse(l) as Omit<TraceRow, 'index'>) })),
+  states: (file, onEnd) => {
+    const lines: object[] = readFileSync(file, 'utf8').split('\n').filter((l) => l.trim() !== '').map((l) => JSON.parse(l));
+    const end = lines.find(isEnd);
+    if (end) onEnd?.(traceEnd(end));
+    return lines.filter((l) => !isEnd(l)).map((l, index) => ({ index, ...(l as Omit<TraceRow, 'index'>) }));
+  },
   screenshots: (file, dir, indices) => {
     const states = fakeTrace.states(file) as TraceRow[];
     mkdirSync(dir, { recursive: true });
@@ -118,7 +134,7 @@ export const writeRun = (root: string, run: RunSpec): string => {
   const project = run.project ?? 'web';
   const dir = join(root, project, run.id);
   mkdirSync(dir, { recursive: true });
-  writeTrace(join(dir, TRACE_FILE), run.rows);
+  writeTrace(join(dir, TRACE_FILE), run.rows, run.end);
   writeRunRecord(
     dir,
     buildRun(
