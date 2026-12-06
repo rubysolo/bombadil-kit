@@ -221,3 +221,26 @@ test('readRun counts how failed writes ended; a spec without writeOutcomes has n
   assert.deepEqual(readRun(dir, [], fakeTrace).writes, { met: 1, broken: 1, dropped: 2 });
   assert.equal(readRun(writeRun(tmp(), { id: 'r2', rows: [row(0, '/login', null)] }), [], fakeTrace).writes, undefined);
 });
+
+test('readRun keeps how the run ended, and counts the last action though no state followed it', () => {
+  const dir = writeRun(tmp(), {
+    id: 'r1',
+    rows: [row(0, '/cart', null), row(1, '/cart', 'Wait')],
+    end: {
+      action: { Click: { fingerprint: { tag: 'button', text_content: 'Pay' }, point: { x: 1, y: 2 } } },
+      action_template_key: null,
+      error: { kind: 'failed', message: 'the page under test crashed (status crashed, error code 5)' },
+    },
+  });
+  const run = readRun(dir, [], fakeTrace);
+  assert.deepEqual(run.end, { kind: 'failed', message: 'the page under test crashed (status crashed, error code 5)', action: 'click button "Pay"' });
+  assert.equal(run.actions, 2);
+});
+
+test('readRun: an end with no action leaves the count; a trace from 0.8 has no end', () => {
+  const ended = readRun(writeRun(tmp(), { id: 'r1', rows: [row(0, '/cart', null)], end: { action: null, action_template_key: null, error: { kind: 'time_limit' } } }), [], fakeTrace);
+  assert.deepEqual(ended.end, { kind: 'time_limit' });
+  assert.equal(ended.actions, 0);
+  const old = readRun(writeRun(tmp(), { id: 'r1', rows: [row(0, '/cart', null)] }), [], fakeTrace);
+  assert.ok(!('end' in old));
+});

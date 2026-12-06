@@ -4,7 +4,7 @@ import type { CallOutcome } from '../page-protocol.ts';
 import { endpointOf } from '../path-template.ts';
 import { describeAction, detailKey, detailText, findingId, routeTemplate, type Snapshot } from './findings.ts';
 import { readRunRecord, type RunRecord } from './record.ts';
-import { TRACE_FILE, type TraceReader } from '../trace.ts';
+import { TRACE_FILE, type TraceEnd, type TraceReader } from '../trace.ts';
 
 export interface Step {
   at: string;
@@ -43,6 +43,17 @@ export interface ApiCoverage {
   inventory: Record<string, string[]>;
 }
 
+/**
+ * How a run ended, when its trace says (Bombadil after 0.8): Bombadil's kind
+ * (stalled, time_limit, interrupted, failed, …), its message, and the last
+ * action, described, when no state followed it.
+ */
+export interface RunEnd {
+  kind: string;
+  message?: string;
+  action?: string;
+}
+
 export interface RunResult {
   /** `<project>/<run dir name>`, unique across the runs root. */
   id: string;
@@ -61,6 +72,8 @@ export interface RunResult {
   /** How the failed writes failedWritesShown judged ended (the spec's `writes` extractor, writeOutcomes); absent when the spec has none. */
   writes?: WriteCounts;
   findings: RunFinding[];
+  /** Absent for a trace that doesn't say (one from 0.8). */
+  end?: RunEnd;
 }
 
 /** Failed writes by outcome: an alert showed on its page, a finding, or left before the app could show one. */
@@ -145,8 +158,12 @@ export const readRun = (dir: string, knownRoutes: readonly string[], trace: Trac
   const recent: { index: number; at: string; action: unknown; route: string; screenshot: boolean }[] = [];
   const windows = new Map<string, number[]>();
   let actions = 0;
+  let end: RunEnd | undefined;
+  const ended = (e: TraceEnd) => {
+    end = { kind: e.kind, ...(e.message === undefined ? {} : { message: e.message }), ...(e.action === null ? {} : { action: describeAction(e.action) }) };
+  };
 
-  for (const r of trace.states(file)) {
+  for (const r of trace.states(file, ended)) {
     const route = routeTemplate(r.state.url, knownRoutes);
     routes[route] = (routes[route] ?? 0) + 1;
     if (r.action !== null) actions += 1;
@@ -193,6 +210,9 @@ export const readRun = (dir: string, knownRoutes: readonly string[], trace: Trac
     }
   }
 
+  // The action no state followed was taken all the same.
+  if (end?.action !== undefined) actions += 1;
+
   for (const [id, indices] of windows) {
     const files = trace.screenshots(file, join(dir, 'screenshots'), indices);
     byId.get(id)!.frames = indices.flatMap((i) => (files.has(i) ? [files.get(i)!] : []));
@@ -209,6 +229,7 @@ export const readRun = (dir: string, knownRoutes: readonly string[], trace: Trac
     ...(milestones ? { milestones } : {}),
     ...(writes ? { writes } : {}),
     findings: [...byId.values()],
+    ...(end ? { end } : {}),
   };
 };
 
