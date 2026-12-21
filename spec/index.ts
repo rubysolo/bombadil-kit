@@ -689,8 +689,10 @@ const fence = extract((state) => decodeCookies(state.document.cookie).fence ?? n
 const outsideFence = extract((state) => !inFence(decodeCookies(state.document.cookie).fence, state.document.location.pathname));
 
 export interface PatientOptions {
-  /** Share of the weight Wait gets while an alert is owed, above 0 and below 1. Default 0.6: likely, never forced. */
+  /** Share of the weight a pause gets while an alert is owed, above 0 and below 1. Default 0.6: likely, never forced. */
   share?: number;
+  /** How long a pause stays on the page, in ms. Default 1500: past failedWritesShown's default leaveGrace (1000), so a page that never shows the error is caught leaving. */
+  pauseMs?: number;
   /** As failedWritesShown's: writes that fail silently, what shows an error, and seconds it has. */
   quiet?: RegExp[];
   errorSelector?: string;
@@ -698,22 +700,32 @@ export interface PatientOptions {
 }
 
 /**
- * `generator`'s actions, with Wait made likely while the page owes an alert
+ * Stays on the page for `ms`. Bombadil's Wait lasts only until the next
+ * state, a few ms on a busy page, so it can't outlast a deadline.
+ */
+export const pause = registerCustomAction('pause', async (_document, window, ms: number) => {
+  await new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+});
+
+/**
+ * `generator`'s actions, with a pause made likely while the page owes an alert
  * for a failed write (alertOwed: in flight, or landed within `within`, and
  * none showing). A walker that keeps clicking away rarely stays to see the
  * error, so failedWritesShown rarely gets to judge the app; at 10% faults the
- * case it's about is rare already. Never forced: leaving mid-request is a
- * real user too, and finds its own bugs (a stale success, a double submit).
+ * case it's about is rare already. A pause outlasts failedWritesShown's
+ * leaveGrace, so once is enough (Waits, a few ms each, rarely added up to
+ * it). Never forced: leaving mid-request is a real user too, and finds its
+ * own bugs (a stale success, a double submit).
  */
-export const patient = (generator: ActionGenerator, { share = 0.6, quiet = [], errorSelector = '[role="alert"]', within = 5 }: PatientOptions = {}) => {
+export const patient = (generator: ActionGenerator, { share = 0.6, pauseMs = 1500, quiet = [], errorSelector = '[role="alert"]', within = 5 }: PatientOptions = {}) => {
   if (!(share > 0 && share < 1)) throw new RangeError(`patient: share must be above 0 and below 1, got ${share}`);
   const owed = named(extract((state) => {
     const win = state.window as FaultWindow;
     const shown = [...state.document.querySelectorAll(errorSelector)].some((el) => isVisible(el) && (el.textContent ?? '').trim() !== '');
     return alertOwed(win.__mockFaults ?? [], Date.now(), win.location.href, shown, { quiet, within: within * 1000 });
   }), 'owed');
-  const wait = actions(() => ['Wait']);
-  const leaning = weighted([[Math.round(share * 100), wait], [Math.round((1 - share) * 100), generator]]);
+  const stay = actions(() => [pause(pauseMs)]);
+  const leaning = weighted([[Math.round(share * 100), stay], [Math.round((1 - share) * 100), generator]]);
   return actions(() => (owed.current ? leaning.generate() : generator.generate()));
 };
 

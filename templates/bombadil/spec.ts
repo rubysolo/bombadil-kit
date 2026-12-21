@@ -16,7 +16,7 @@ const wait = actions(() => ['Wait']);
 
 // One exported generator, so these weights set the whole mix. Exported
 // separately, Bombadil's defaults spend most actions on back/forward/reload,
-// scrolling and waiting, and rarely get a form submitted. patient() makes Wait
+// scrolling and waiting, and rarely get a form submitted. patient() makes a pause
 // likely while a failed write's error is due, so failedWritesShown gets to
 // judge it; give it the same `quiet` and `errorSelector` as that property.
 export const appActions = patient(weighted([
