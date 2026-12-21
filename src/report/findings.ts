@@ -133,11 +133,25 @@ export const describeAction = (action: unknown): string => {
       return `${body.name as string}(${((body.arguments as unknown[]) ?? []).map((a) => JSON.stringify(a)).join(', ')})`;
     case 'TypeText':
       return `type ${String(body.text ?? '').length} chars`;
+    case 'Hover':
+      return `hover ${describeTarget(body.fingerprint as Fingerprint)}`;
+    case 'Scroll': {
+      // Bombadil 0.9 on: a delta, either axis.
+      const { x = 0, y = 0 } = (body.delta ?? {}) as { x?: number; y?: number };
+      const parts = [
+        ...(Math.round(y) ? [`${y > 0 ? 'down' : 'up'} ${Math.abs(Math.round(y))}px`] : []),
+        ...(Math.round(x) ? [`${x > 0 ? 'right' : 'left'} ${Math.abs(Math.round(x))}px`] : []),
+      ];
+      return parts.length ? `scroll ${parts.join(', ')}` : 'scroll';
+    }
     case 'ScrollDown':
     case 'ScrollUp':
+      // Traces from before 0.9.
       return `scroll ${kind === 'ScrollDown' ? 'down' : 'up'} ${Math.round(Number(body.distance ?? 0))}px`;
-    case 'PressKey':
-      return `press key ${String(body.code)}`;
+    case 'PressKey': {
+      const modifiers = (['ctrl', 'alt', 'shift', 'meta'] as const).filter((m) => body[m] === true);
+      return `press key ${[...modifiers, String(body.code)].join('+')}`;
+    }
     default:
       return kind.toLowerCase();
   }

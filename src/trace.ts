@@ -19,7 +19,7 @@ export interface TraceRow {
 
 /**
  * How a run ended, when it ended without a state after its last action: the
- * trace's end record (Bombadil after 0.8, antithesishq/bombadil#496). `kind`
+ * trace's end record (Bombadil 0.8.1 on, antithesishq/bombadil#496). `kind`
  * is Bombadil's: stalled, time_limit, interrupted, failed (with a `message`:
  * "the page under test crashed (…)", say), or one this kit doesn't know yet.
  */
@@ -44,7 +44,7 @@ export const traceEnd = (record: { action?: unknown; error?: { kind?: unknown; m
 export interface TraceReader {
   /**
    * Every state, in order. `onEnd` hears how the run ended, once the states
-   * are read, when the trace says (traces from 0.8 never do).
+   * are read, when the trace says (traces from 0.8.0 never do).
    */
   states(file: string, onEnd?: (end: TraceEnd) => void): Iterable<TraceRow>;
   /** Writes these states' screenshots into `dir`: index → file, for those that have one. */

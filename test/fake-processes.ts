@@ -63,7 +63,7 @@ export const fakeProcesses = (f: FakeOptions = {}) => {
       const rc = f.rc ?? [0];
       return rc[Math.min(calls.bombadil.length - 1, rc.length - 1)]!;
     },
-    bombadilVersion: () => '0.8.0',
+    bombadilVersion: () => '0.9.0',
     trace: () => fakeTrace,
     git: (_root, args) => (args[0] === 'rev-parse' ? 'abc1234' : ''),
     sleep: async (ms) => void (now += ms),

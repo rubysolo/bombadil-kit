@@ -119,7 +119,7 @@ export interface ReportProject {
    */
   writes?: WriteCounts;
   /** The latest sweep's runs, then the replays made since (`replay_of` set: no part of any sweep). */
-  /** `end`: how the run ended, when its trace said (Bombadil after 0.8). */
+  /** `end`: how the run ended, when its trace said (Bombadil 0.8.1 on). */
   runs: { id: string; seed: number; actions: number; exit_code: number; started_at: string; command: string; replay_of?: string; end?: RunEnd }[];
   history: { sweep: number; at: string; findings: number; actions: number }[];
 }

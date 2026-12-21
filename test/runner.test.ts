@@ -36,13 +36,15 @@ const base = {
   appDir: 'apps/web',
 };
 
-test('bombadilArgs: fence as --allow-url and cookie, sign-in cookie, origin + start last', () => {
+test('bombadilArgs: fence as a cookie, never --allow-url; sign-in cookie, origin + start last', () => {
   const args = bombadilArgs({ ...base, flow: flows[1]!, signedInCookie: 'auth=fuzz' });
   assert.deepEqual(args.slice(-2), ['http://127.0.0.1:5199/cart', '/repo/apps/web/bombadil/spec.ts']);
   assert.ok(args.includes('--headless'));
   assert.ok(!args.includes('--no-sandbox'));
   const after = (flag: string) => args.flatMap((a, i) => (a === flag ? [args[i + 1]] : []));
-  assert.deepEqual(after('--allow-url'), ['http://127.0.0.1:5199/cart*', 'http://127.0.0.1:5199/orders/1']);
+  // Bombadil 0.9 instruments only scripts --allow-url matches, and a fence
+  // names pages, not the app's scripts: left out, it allows the origin.
+  assert.deepEqual(after('--allow-url'), []);
   assert.deepEqual(after('--cookie'), [
     'auth=fuzz',
     `fuzz_fence=${encodeURIComponent('/cart*,/orders/1')}`,
@@ -115,7 +117,7 @@ test('bombadilArgs: a start without placeholders is the URL it always was', () =
 test('bombadilArgs: args after -- go to Bombadil, before the URL and the spec', () => {
   const args = bombadilArgs({ ...base, flow: flows[0]!, extra: ['--exit-on-violation', '--max-steps', '50'] });
   // The tail is the last thing before the URL and the spec, which stay the final
-  // two. (An --allow-url value can look like a flag, so read from the cookies.)
+  // two.
   const after = args.slice(args.lastIndexOf('fuzz_app=apps%2Fweb') + 1);
   assert.deepEqual(after, ['--exit-on-violation', '--max-steps', '50', 'http://127.0.0.1:5199/login', base.specFile]);
   assert.deepEqual(args.slice(-2), ['http://127.0.0.1:5199/login', base.specFile]);
@@ -128,7 +130,7 @@ test('bombadilArgs: a replay gets no time limit, and the same fence and spec', (
   assert.ok(!args.includes('--time-limit'));
   const i = args.indexOf('--reproduce');
   assert.ok(i > 0 && args[i + 1] === '/repo/tmp/r/trace.jsonl');
-  assert.ok(args.includes('--allow-url'), 'the fence still applies');
+  assert.ok(args.some((a) => a.startsWith('fuzz_fence=')), 'the fence still applies');
   assert.deepEqual(args.slice(-2), ['http://127.0.0.1:5199/login', base.specFile]);
 });
 

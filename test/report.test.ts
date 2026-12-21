@@ -168,7 +168,7 @@ test('repro.replay rides along with the run, and a run without it is as before',
 });
 
 
-test("a project's runs say how each ended, when the trace said; runs from 0.8 are as before", () => {
+test("a project's runs say how each ended, when the trace said; runs from 0.8.0 are as before", () => {
   const crashed = run('r1', []);
   crashed.end = { kind: 'failed', message: 'the page under test crashed (status crashed, error code 5)', action: 'click button "Pay"' };
   const s = applySweep(emptyState(), [crashed, run('r2', [])], '2026-11-19T19:00:00Z');

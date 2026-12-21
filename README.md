@@ -36,8 +36,8 @@ licensed; maintained as-is.
 ## Install
 
 ```bash
-npm i -D https://github.com/rubysolo/bombadil-kit/releases/download/v0.8.0/bombadil-kit-0.8.0.tgz \
-  @antithesishq/bombadil@0.8.0 esbuild
+npm i -D https://github.com/rubysolo/bombadil-kit/releases/download/v0.9.0/bombadil-kit-0.9.0.tgz \
+  @antithesishq/bombadil@0.9.0 esbuild
 ```
 
 Each release's tarball is attached to its GitHub release; a URL install
@@ -126,11 +126,11 @@ needs Bombadil installed where it runs, and writes each finding's frames to
 the run's `screenshots/`. Runs from Bombadil before 0.8 (a `trace.jsonl`) are
 neither read nor replayed.
 
-Bombadil after 0.8 also records how a run ended when no state followed its last
+From 0.8.1, Bombadil also records how a run ended when no state followed its last
 action: it stalled, was interrupted, ran out its time, or failed (the page
 under test crashed, say), and that last action. The report keeps it as the
 run's `end` in `report.json`, and the sweeps tab shows it beside the exit code
-unless the run simply ran out its time. Traces from 0.8 don't say, and their
+unless the run simply ran out its time. Traces from 0.8.0 don't say, and their
 runs have no `end`.
 
 A replay is best-effort: Bombadil stops one that diverges from the original
@@ -185,12 +185,14 @@ a form. `flows.json` splits the app into workflows:
   `{port}` `{seed}` `{faults}` `{latency}` `{refDate}` are filled in as in
   `server.command`, so `/?world={seed}` seeds a mock at runtime: the way that
   works against a prebuilt bundle, where `server.env` never reaches the app.
-- `allow`: the fence, exact paths or prefixes ending in `*`. Passed to
-  Bombadil's `--allow-url` (which only polices full page loads) and to the page
-  in the `fuzz_fence` cookie, which `fenced(...)` and `visits(...)` read:
-  outside the fence the only action is Back. `start` enters a flow once;
-  `visits` deep-links back into its other routes, so one flow covers several
-  without leaving its fence.
+- `allow`: the fence, exact paths or prefixes ending in `*`. Passed to the
+  page in the `fuzz_fence` cookie, which `fenced(...)` and `visits(...)` read:
+  inside it, clicks on links out of it aren't offered, and outside it the only
+  action is Back. It isn't passed as Bombadil's `--allow-url`, which since 0.9
+  also limits which scripts are instrumented (a fence names pages, not the
+  app's scripts); Bombadil keeps the run on the start's origin. `start` enters
+  a flow once; `visits` deep-links back into its other routes, so one flow
+  covers several without leaving its fence.
 - The run also hands the page `fuzz_seed`, `fuzz_faults` and `fuzz_ref_date`:
   the same values `server.env` is given, for a bundle built before the run and
   so able to read only the URL and the cookies. bombadil-kit/faults'
@@ -286,7 +288,7 @@ outlived a render cascade. noBlankPage is built from them; so can an app's own
 | `formActions` | `fillPlausible` (realistic values by field type, name and autocomplete) and `pickOption` (native selects) |
 | `pageClicks({ exclude })` | Bombadil's clicks, minus anything inside `exclude` (default `header`) |
 | `forwardClicks({ label, exclude })` | only Next / Save / Submit / Pay / … buttons, to weight a workflow forward |
-| `fenced(generator)` | `generator`, or only Back outside the flow's fence |
+| `fenced(generator)` | `generator` less clicks on links out of the flow's fence, or only Back outside it |
 | `pause(ms)` | stays on the page for `ms`: a Wait that lasts (Bombadil's lasts until the next state) |
 | `visits([[weight, path], …])` | `visit(path)`, a full same-origin load like a deep link; only paths inside the flow's fence |
 | `patient(generator, { share, pauseMs, quiet, errorSelector, within })` | `generator`, with a `pause(pauseMs)` (default 1500 ms, past failedWritesShown's `leaveGrace`) taking `share` (default 0.6) of the weight while the page owes an alert for a failed write (in flight, or landed within `within` s, none showing). Bombadil's Wait lasts only until the next state, a few ms, so it rarely outlasts the grace. Without it the walker mostly leaves before the error shows, and failedWritesShown drops the write unjudged. Never forced: leaving mid-request is a real user too. Give it failedWritesShown's `quiet` and `errorSelector` |

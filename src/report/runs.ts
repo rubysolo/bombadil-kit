@@ -44,7 +44,7 @@ export interface ApiCoverage {
 }
 
 /**
- * How a run ended, when its trace says (Bombadil after 0.8): Bombadil's kind
+ * How a run ended, when its trace says (Bombadil 0.8.1 on): Bombadil's kind
  * (stalled, time_limit, interrupted, failed, …), its message, and the last
  * action, described, when no state followed it.
  */
@@ -72,7 +72,7 @@ export interface RunResult {
   /** How the failed writes failedWritesShown judged ended (the spec's `writes` extractor, writeOutcomes); absent when the spec has none. */
   writes?: WriteCounts;
   findings: RunFinding[];
-  /** Absent for a trace that doesn't say (one from 0.8). */
+  /** Absent for a trace that doesn't say (one from 0.8.0). */
   end?: RunEnd;
 }
 
