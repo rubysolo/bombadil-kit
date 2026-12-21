@@ -61,7 +61,7 @@ import {
 import { hasSettled, persist, spinnerStuck, spinnerTime, type Persisted, type PersistStore, type SpinnerStore } from './settled.ts';
 import { freshApiCalls, type ApiSnapshot, type ApiWindow, type CallOutcome, type MockCall, type MockEndpoint } from './api.ts';
 import { reachedMilestones, type MilestoneDef, type MilestonePredicate } from './milestones.ts';
-import { inFence } from './fence.ts';
+import { inFence, linkLeavesFence } from './fence.ts';
 import { busyMs, decodeCookies, type MockWindow } from '../src/page-protocol.ts';
 
 export {
@@ -681,12 +681,14 @@ export const forwardClicks = ({ label = FORWARD, exclude = 'header' } = {}) => {
 };
 
 // The flow's fence (flows.json `allow`), which the runner hands the page in
-// the fuzz_fence cookie: path patterns, a trailing * a prefix. Bombadil's
-// --allow-url only polices full page loads; a client-side router changes the
-// URL without one, so without this a flow wanders off and spends its time
-// elsewhere.
+// the fuzz_fence cookie: path patterns, a trailing * a prefix. It isn't
+// Bombadil's --allow-url (that limits instrumentation to the scripts it
+// matches, which a fence of pages doesn't name), and a client-side router
+// changes the URL without a page load anyway, so without this a flow wanders
+// off and spends its time elsewhere.
 const fence = extract((state) => decodeCookies(state.document.cookie).fence ?? null);
 const outsideFence = extract((state) => !inFence(decodeCookies(state.document.cookie).fence, state.document.location.pathname));
+const pageHref = extract((state) => state.document.location.href);
 
 export interface PatientOptions {
   /** Share of the weight a pause gets while an alert is owed, above 0 and below 1. Default 0.6: likely, never forced. */
@@ -729,8 +731,22 @@ export const patient = (generator: ActionGenerator, { share = 0.6, pauseMs = 150
   return actions(() => (owed.current ? leaning.generate() : generator.generate()));
 };
 
-/** `generator`'s actions, or only Back while the page is outside the flow's fence. */
-export const fenced = (generator: ActionGenerator) => actions(() => (outsideFence.current ? ['Back'] : generator.generate()));
+/** A click on a link out of the fence: one Back would undo, a move wasted. */
+const leavesFence = (action: unknown): boolean => {
+  if (typeof action !== 'object' || action === null) return false;
+  const target = (action as { Click?: { fingerprint: Fingerprint } }).Click ?? (action as { DoubleClick?: { fingerprint: Fingerprint } }).DoubleClick;
+  return !!target && linkLeavesFence(fence.current, target.fingerprint.href, pageHref.current);
+};
+
+/**
+ * `generator`'s actions, less clicks on links out of the flow's fence; only
+ * Back while the page is outside it (a client-side route or a script got it
+ * there).
+ */
+export const fenced = (generator: ActionGenerator) => {
+  const inside = generator.filter((action) => !leavesFence(action));
+  return actions(() => (outsideFence.current ? ['Back'] : inside.generate()));
+};
 
 /** A full same-origin load of `path`, like following a deep link. */
 export const visit = registerCustomAction('visit', async (_document, window, path: string) => window.location.assign(path));

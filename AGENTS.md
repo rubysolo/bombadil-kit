@@ -41,6 +41,10 @@ Installed as a dependency, this file and the prompts are at
   both import a name and `export { name } from` the same module: the bundle
   declares it twice and the spec won't load ("Identifier 'name' has already
   been declared"). Import it, then `export { name }`.
+- Generators, properties and `filter`/`map` callbacks run in Bombadil's own
+  engine (Boa), not the page: there's no `URL`, `document` or `window`
+  there. Read the page in an `extract(...)` (which runs in the browser) and
+  use plain string code on its value; a `try { new URL(...) }` fails quietly.
 - Bombadil names an extractor's snapshot after its binding only for a
   top-level `const x = extract(...)` (0.8 on). One built inside a function is
   unnamed in traces and the report unless it says its name: the kit's go

@@ -103,13 +103,15 @@ export const bombadilArgs = (o: {
   if (o.headless) args.push('--headless');
   if (!o.sandbox) args.push('--no-sandbox');
   if (replay) args.push('--reproduce', o.replay!);
-  for (const pattern of o.flow.allow) args.push('--allow-url', `${o.origin}${pattern}`);
+  // The fence is not --allow-url: since 0.9 Bombadil instruments only the
+  // scripts its patterns match, and a fence names pages, so a fenced flow would
+  // run with no coverage. Left out, it allows the whole origin.
   if (o.flow.signedIn) {
     if (!o.signedInCookie) throw new Error(`flow ${o.flow.name} is signedIn but the project has no signedInCookie`);
     args.push('--cookie', o.signedInCookie);
   }
   // The page protocol's cookies (src/page-protocol.ts). What the spec library
-  // reads: the fence, which pushState navigations never show --allow-url, and
+  // reads: the fence, which holds pushState navigations as well as page loads, and
   // where source files live. What an app's mock reads when server.env can't
   // reach import.meta.env (a prebuilt static bundle sees only the URL and the
   // cookies): the seed, fault rate and mock date.
