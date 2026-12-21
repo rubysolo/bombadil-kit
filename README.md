@@ -37,7 +37,7 @@ licensed; maintained as-is.
 
 ```bash
 npm i -D https://github.com/rubysolo/bombadil-kit/releases/download/v0.8.0/bombadil-kit-0.8.0.tgz \
-  @antithesishq/bombadil@0.8.0 esbuild
+  @antithesishq/bombadil@0.9.0 esbuild
 ```
 
 Each release's tarball is attached to its GitHub release; a URL install
@@ -126,11 +126,11 @@ needs Bombadil installed where it runs, and writes each finding's frames to
 the run's `screenshots/`. Runs from Bombadil before 0.8 (a `trace.jsonl`) are
 neither read nor replayed.
 
-Bombadil after 0.8 also records how a run ended when no state followed its last
+From 0.8.1, Bombadil also records how a run ended when no state followed its last
 action: it stalled, was interrupted, ran out its time, or failed (the page
 under test crashed, say), and that last action. The report keeps it as the
 run's `end` in `report.json`, and the sweeps tab shows it beside the exit code
-unless the run simply ran out its time. Traces from 0.8 don't say, and their
+unless the run simply ran out its time. Traces from 0.8.0 don't say, and their
 runs have no `end`.
 
 A replay is best-effort: Bombadil stops one that diverges from the original

@@ -91,11 +91,11 @@ export interface RunSpec {
   startedAt?: string;
   /** run.json's expected_milestones. */
   expected?: string[];
-  /** The trace's end record, which traces from 0.8 don't have. */
+  /** The trace's end record, which traces from 0.8.0 don't have. */
   end?: TraceEndRecord;
 }
 
-/** A trace's end record, as `bombadil trace --json` prints it after the last state (after 0.8). */
+/** A trace's end record, as `bombadil trace --json` prints it after the last state (0.8.1 on). */
 export interface TraceEndRecord {
   action: unknown;
   action_template_key: unknown;
@@ -146,7 +146,7 @@ export const writeRun = (root: string, run: RunSpec): string => {
     buildRun(
       {
         project, named: false, kind: 'mock', seed: run.seed ?? 1, faults: 0.1, latency: 50, refDate: '2026-11-19',
-        time: '1m', width: 390, height: 844, commit: 'abc1234', bombadil: '0.8.0',
+        time: '1m', width: 390, height: 844, commit: 'abc1234', bombadil: '0.9.0',
       },
       {
         flow: run.flow ?? 'explore', milestones: run.expected, spec: run.spec ?? 'apps/web/bombadil/spec.ts',

@@ -7,7 +7,7 @@ import { bombadilTrace } from '../src/trace.ts';
 import { row, tmp, writeTrace, type TraceEndRecord } from './helpers.ts';
 
 // test/fixtures/fake-bombadil.mjs answers `bombadil trace` as Bombadil does, over writeTrace's rows:
-// as 0.8 does, and, when the trace ends with an end record, as the release after it does.
+// as 0.8.0 does, and, when the trace ends with an end record, as 0.8.1 does.
 const bin = fileURLToPath(new URL('./fixtures/fake-bombadil.mjs', import.meta.url));
 
 const traceOf = (n: number, end?: TraceEndRecord) => {
@@ -45,7 +45,7 @@ test('bombadilTrace: a trace it cannot read is an error, not an empty run', () =
   assert.throws(() => [...bombadilTrace(bin).states(join(tmp(), 'missing.bin'))], /bombadil trace .* failed/);
 });
 
-test('bombadilTrace: a trace from 0.8 has no end', () => {
+test('bombadilTrace: a trace from 0.8.0 has no end', () => {
   const ends: unknown[] = [];
   const states = [...bombadilTrace(bin, 2).states(traceOf(3), (e) => ends.push(e))];
   assert.equal(states.length, 3);

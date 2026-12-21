@@ -81,7 +81,7 @@ export interface RunInfo {
   replay_of?: string;
   spec: string;
   target: RunTarget;
-  /** How the run ended, when its trace said (Bombadil after 0.8). */
+  /** How the run ended, when its trace said (Bombadil 0.8.1 on). */
   end?: RunEnd;
 }
 

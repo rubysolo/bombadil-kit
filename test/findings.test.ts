@@ -94,8 +94,23 @@ test('describeAction gives a short human line for each action kind', () => {
   assert.equal(describeAction({ Custom: { name: 'fillPlausible', arguments: [2] } }), 'fillPlausible(2)');
   assert.equal(describeAction({ Custom: { name: 'visit', arguments: ['/orders'] } }), 'visit("/orders")');
   assert.equal(describeAction({ TypeText: { text: 'abc' } }), 'type 3 chars');
-  assert.equal(describeAction({ ScrollDown: { distance: 422 } }), 'scroll down 422px');
   assert.equal(describeAction({ PressKey: { code: 13 } }), 'press key 13');
+});
+
+test('describeAction: Bombadil 0.9 scrolls by a delta, hovers, and presses keys with modifiers', () => {
+  const origin = { x: 195, y: 414.5 };
+  assert.equal(describeAction({ Scroll: { origin, delta: { x: 0, y: 422.4 } } }), 'scroll down 422px');
+  assert.equal(describeAction({ Scroll: { origin, delta: { x: 0, y: -80 } } }), 'scroll up 80px');
+  assert.equal(describeAction({ Scroll: { origin, delta: { x: 388.15, y: 0 } } }), 'scroll right 388px');
+  assert.equal(describeAction({ Scroll: { origin, delta: { x: -12, y: 30 } } }), 'scroll down 30px, left 12px');
+  assert.equal(describeAction({ Hover: { fingerprint: { tag: 'a', text_content: 'Reviews' }, point: origin } }), 'hover a "Reviews"');
+  assert.equal(describeAction({ PressKey: { code: 65, ctrl: true, shift: true } }), 'press key ctrl+shift+65');
+  assert.equal(describeAction({ PressKey: { code: 13, meta: false } }), 'press key 13');
+});
+
+test('describeAction: traces from before 0.9 scroll up and down', () => {
+  assert.equal(describeAction({ ScrollDown: { distance: 422 } }), 'scroll down 422px');
+  assert.equal(describeAction({ ScrollUp: { distance: 10.6 } }), 'scroll up 11px');
 });
 
 test('readRun groups repeated violations of one bug into one finding', () => {
@@ -237,7 +252,7 @@ test('readRun keeps how the run ended, and counts the last action though no stat
   assert.equal(run.actions, 2);
 });
 
-test('readRun: an end with no action leaves the count; a trace from 0.8 has no end', () => {
+test('readRun: an end with no action leaves the count; a trace from 0.8.0 has no end', () => {
   const ended = readRun(writeRun(tmp(), { id: 'r1', rows: [row(0, '/cart', null)], end: { action: null, action_template_key: null, error: { kind: 'time_limit' } } }), [], fakeTrace);
   assert.deepEqual(ended.end, { kind: 'time_limit' });
   assert.equal(ended.actions, 0);

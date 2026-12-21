@@ -5,7 +5,7 @@
 // bombadilTrace (src/trace.ts) to run against.
 //
 // A trace whose last line is an end record ({action, error}) is answered as
-// Bombadil after 0.8 does (antithesishq/bombadil#496, lib/bombadil-cli/src/trace.rs
+// Bombadil 0.8.1 on does (antithesishq/bombadil#496, lib/bombadil-cli/src/trace.rs
 // show_into): when the range runs past the last state, the end record is
 // printed after the states, and that before the "no state" error, if any.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
