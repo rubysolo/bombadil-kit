@@ -287,8 +287,9 @@ outlived a render cascade. noBlankPage is built from them; so can an app's own
 | `pageClicks({ exclude })` | Bombadil's clicks, minus anything inside `exclude` (default `header`) |
 | `forwardClicks({ label, exclude })` | only Next / Save / Submit / Pay / … buttons, to weight a workflow forward |
 | `fenced(generator)` | `generator`, or only Back outside the flow's fence |
+| `pause(ms)` | stays on the page for `ms`: a Wait that lasts (Bombadil's lasts until the next state) |
 | `visits([[weight, path], …])` | `visit(path)`, a full same-origin load like a deep link; only paths inside the flow's fence |
-| `patient(generator, { share, quiet, errorSelector, within })` | `generator`, with Wait taking `share` (default 0.6) of the weight while the page owes an alert for a failed write (in flight, or landed within `within` s, none showing). Without it the walker mostly leaves before the error shows, and failedWritesShown drops the write unjudged. Never forced: leaving mid-request is a real user too. Give it failedWritesShown's `quiet` and `errorSelector` |
+| `patient(generator, { share, pauseMs, quiet, errorSelector, within })` | `generator`, with a `pause(pauseMs)` (default 1500 ms, past failedWritesShown's `leaveGrace`) taking `share` (default 0.6) of the weight while the page owes an alert for a failed write (in flight, or landed within `within` s, none showing). Bombadil's Wait lasts only until the next state, a few ms, so it rarely outlasts the grace. Without it the walker mostly leaves before the error shows, and failedWritesShown drops the write unjudged. Never forced: leaving mid-request is a real user too. Give it failedWritesShown's `quiet` and `errorSelector` |
 
 `apiCalls()` is not a property: call it once at the top level of the spec,
 unexported (Bombadil refuses an export that isn't a property or an action).
