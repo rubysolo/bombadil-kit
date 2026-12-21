@@ -36,7 +36,7 @@ licensed; maintained as-is.
 ## Install
 
 ```bash
-npm i -D https://github.com/rubysolo/bombadil-kit/releases/download/v0.8.0/bombadil-kit-0.8.0.tgz \
+npm i -D https://github.com/rubysolo/bombadil-kit/releases/download/v0.9.0/bombadil-kit-0.9.0.tgz \
   @antithesishq/bombadil@0.9.0 esbuild
 ```
 
