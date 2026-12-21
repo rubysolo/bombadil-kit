@@ -69,7 +69,7 @@
     }
   },
   "devDependencies": {
-    "@antithesishq/bombadil": "0.8.0",
+    "@antithesishq/bombadil": "0.8.1",
     "@faker-js/faker": "^9",
     "@reduxjs/toolkit": "^2",
     "@types/node": "^24",

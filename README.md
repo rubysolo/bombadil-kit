@@ -126,6 +126,13 @@ needs Bombadil installed where it runs, and writes each finding's frames to
 the run's `screenshots/`. Runs from Bombadil before 0.8 (a `trace.jsonl`) are
 neither read nor replayed.
 
+Bombadil after 0.8 also records how a run ended when no state followed its last
+action: it stalled, was interrupted, ran out its time, or failed (the page
+under test crashed, say), and that last action. The report keeps it as the
+run's `end` in `report.json`, and the sweeps tab shows it beside the exit code
+unless the run simply ran out its time. Traces from 0.8 don't say, and their
+runs have no `end`.
+
 A replay is best-effort: Bombadil stops one that diverges from the original
 ("reproduction and original test diverged!"), which is common with faults on.
 So a replay's `run.json` carries `replay_of: "<run dir>"`, and the report lists
